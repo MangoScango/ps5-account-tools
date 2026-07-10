@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS5 Account Tools</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0e1116; color: #e6edf3; }
+  header { padding: 18px 22px; border-bottom: 1px solid #232a33; background: #11161d;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .5px; }
+  header .sub { color: #7d8794; font-size: 12px; margin-top: 2px; }
+  main { padding: 22px; max-width: 900px; margin: 0 auto; }
+  button.action { background: #238636; color: #fff; border: 0; padding: 9px 16px; border-radius: 6px;
+    cursor: pointer; font-size: 14px; margin: 4px 6px 0 0; }
+  button.action.alt  { background: #1f6feb; }
+  button.action.warn { background: #9e3b2e; }
+  button.action.ghost{ background: #21262d; color: #adbac7; }
+  button.action:disabled { opacity: .5; cursor: default; }
+  .acct { background: #11161d; border: 1px solid #232a33; border-radius: 12px; padding: 18px; margin-bottom: 14px; }
+  .acct .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .acct .name { font-size: 17px; font-weight: 700; }
+  .acct .uid { color: #7d8794; font-size: 12px; font-family: ui-monospace, monospace; }
+  .badges { margin: 8px 0 2px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; margin-right: 6px; }
+  .pill.on  { background: #17351f; color: #56d364; }
+  .pill.off { background: #3a2a1a; color: #f0883e; }
+  .pill.dim { background: #23282f; color: #8b949e; }
+  .idgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 4px; }
+  .idbox { background: #0d1117; border: 1px solid #21262d; border-radius: 8px; padding: 8px 10px; }
+  .idlabel { color: #7d8794; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 3px; }
+  .idval { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; user-select: all; }
+  .hint { color: #7d8794; font-size: 12px; }
+  .msg { margin-top: 10px; font-size: 13px; color: #8b949e; min-height: 18px; }
+  details.avatar { margin-top: 20px; background: #11161d; border: 1px solid #232a33; border-radius: 12px; padding: 0 18px; }
+  details.avatar summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
+  details.avatar .body { padding-bottom: 18px; }
+  input, select { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+  label { color: #adbac7; font-size: 13px; margin-right: 8px; }
+  pre.out { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px; font-size: 12px;
+    white-space: pre-wrap; word-break: break-all; color: #8b949e; margin-top: 12px; }
+  .previews img { width: 84px; height: 84px; image-rendering: pixelated; border: 1px solid #30363d; border-radius: 6px; margin: 6px 8px 0 0; background: #000; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  @media (max-width: 620px) { .idgrid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PS5 Account Tools</h1>
+    <div class="sub">offline account activation &amp; NP sign-in</div>
+  </div>
+  <div class="row">
+    <button class="action ghost" onclick="loadAccounts()">Refresh</button>
+    <button class="action warn" onclick="exitPayload()">Exit payload</button>
+  </div>
+</header>
+<main>
+  <div id="accounts"><p class="hint">Loading accounts…</p></div>
+
+  <details class="avatar">
+    <summary>Profile avatar (current user)</summary>
+    <div class="body">
+      <p class="hint">Upload an image; it's resized to 64/128/260/440 and DXT5-encoded on the console, then applied to the signed-in user's profile cache.</p>
+      <div class="row">
+        <input type="file" id="av-file" accept="image/*">
+        <label>Fit:
+          <select id="av-mode"><option value="crop">crop (square)</option><option value="fit">fit (pad)</option></select>
+        </label>
+        <button class="action" onclick="avUpload()">Upload</button>
+        <button class="action alt" onclick="avApply()">Apply to current user</button>
+      </div>
+      <div class="previews" id="av-previews"></div>
+      <pre class="out" id="av-out">—</pre>
+    </div>
+  </details>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+async function jget(url){ const r = await fetch(url); const t = await r.text();
+  try { return { ok:r.ok, json:JSON.parse(t), text:t }; } catch(e){ return { ok:r.ok, text:t }; } }
+
+/* ---- Accounts ---- */
+function badge(on, onText, offText){
+  return `<span class="pill ${on?'on':'off'}">${on?onText:offText}</span>`;
+}
+function idBox(label, val){
+  return `<div class="idbox"><div class="idlabel">${label}</div><div class="idval">${val||'—'}</div></div>`;
+}
+function acctCard(a){
+  const acts = [];
+  if(!a.activated){
+    acts.push(`<button class="action" onclick="acctAction(${a.userId},'activate')">Activate</button>`);
+  } else {
+    if(a.signedIn)
+      acts.push(`<button class="action warn" onclick="acctAction(${a.userId},'signout')">Sign out</button>`);
+    else
+      acts.push(`<button class="action" onclick="acctAction(${a.userId},'signin')">Sign in</button>`);
+    acts.push(`<button class="action ghost" onclick="acctAction(${a.userId},'deactivate')">Deactivate</button>`);
+  }
+
+  const ids = a.activated
+    ? `<div class="idgrid">
+         ${idBox('Account ID (hex)', a.accountId)}
+         ${idBox('Chiaki (base64)', a.accountIdB64)}
+         ${idBox('pxplay (decimal)', a.accountIdDec)}
+       </div>`
+    : `<p class="hint">Not activated${a.slot?'':' · no registry slot'}${a.derivedId?` · will become <span style="font-family:ui-monospace,monospace">${a.derivedId}</span>`:''}</p>`;
+
+  return `<div class="acct">
+    <div class="top">
+      <span class="name">${a.name||'?'}</span>
+      <span class="uid">${a.userIdHex} · slot ${a.slot||'—'}</span>
+    </div>
+    <div class="badges">
+      ${badge(a.activated,'activated','not activated')}
+      ${a.activated ? badge(a.signedIn,'signed in','signed out')
+                    : '<span class="pill dim">sign-in n/a</span>'}
+    </div>
+    ${ids}
+    <div>${acts.join('')}</div>
+    <div class="msg" id="msg-${a.userId}"></div>
+  </div>`;
+}
+async function loadAccounts(){
+  const r = await jget('/api/accounts');
+  const c = $('#accounts');
+  if(!r.json || !r.json.accounts){ c.innerHTML = `<p class="hint">Could not read accounts.</p>`; return; }
+  if(!r.json.accounts.length){ c.innerHTML = `<p class="hint">No local users found — create a PS5 user first.</p>`; return; }
+  c.innerHTML = r.json.accounts.map(acctCard).join('');
+}
+async function acctAction(uid, action){
+  const m = $('#msg-'+uid); if(m) m.textContent = 'working…';
+  const r = await jget('/api/accounts/'+action+'?user='+uid);
+  const msg = (r.json && r.json.message) || r.text || '';
+  await loadAccounts();
+  const m2 = $('#msg-'+uid); if(m2) m2.textContent = msg;
+}
+
+/* ---- Avatar (current user) ---- */
+function avPreviews(){
+  const sizes=[64,128,260,440], c=$('#av-previews'); c.innerHTML='';
+  const bust=Date.now();
+  sizes.forEach(sz=>{ const img=new Image(); img.src=`/api/avatar/preview?size=${sz}&_=${bust}`; img.title=sz+'px'; c.appendChild(img); });
+}
+async function avUpload(){
+  const f = $('#av-file').files[0];
+  if(!f){ $('#av-out').textContent='pick a file first'; return; }
+  $('#av-out').textContent='uploading '+f.name+'…';
+  const url = `/api/avatar/upload?filename=${encodeURIComponent(f.name)}&mode=${$('#av-mode').value}`;
+  const r = await fetch(url, { method:'POST', body:f });
+  const t = await r.text(); let j; try{ j=JSON.parse(t);}catch(e){}
+  $('#av-out').textContent = JSON.stringify(j||t, null, 2); if(r.ok) avPreviews();
+}
+async function avApply(){
+  $('#av-out').textContent='applying…';
+  const r = await jget('/api/avatar/apply-current-user');
+  $('#av-out').textContent = JSON.stringify(r.json||r.text, null, 2);
+}
+
+/* ---- Exit ---- */
+async function exitPayload(){
+  if(!confirm('Stop PS5 Account Tools? The web UI will go offline until you relaunch it.')) return;
+  try { await fetch('/api/exit'); } catch(e){ /* connection drops as it exits — expected */ }
+  document.body.innerHTML =
+    '<main><div class="acct"><div class="name">Payload stopped</div>' +
+    '<p class="hint">PS5 Account Tools has exited cleanly. Relaunch it from your loader to use it again.</p></div></main>';
+}
+
+loadAccounts();
+</script>
+</body>
+</html>
