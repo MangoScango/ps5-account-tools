@@ -23,6 +23,8 @@
 #include "avatar.h"
 #include "websrv.h"
 
+int sceSystemServiceLaunchWebBrowser(const char *uri, void *param);
+
 
 /* ------------------------------------------------------------------ *
  * Embedded UI asset (path resolved relative to the build directory).  *
@@ -107,7 +109,7 @@ accounts_endpoint(struct MHD_Connection *conn, const char *url) {
     return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
   }
 
-  /* /api/accounts/<action>?user=<id> */
+  /* /api/accounts/<action>?user=<id>[&accountId=<hex>] */
   if(!strncmp(url, "/api/accounts/", 14)) {
     const char *action = url + 14;
     const char *user = MHD_lookup_connection_value(conn,
@@ -117,7 +119,12 @@ accounts_endpoint(struct MHD_Connection *conn, const char *url) {
       return serve_json_text(conn, MHD_HTTP_BAD_REQUEST, e, sizeof(e)-1, 0);
     }
     uint32_t uid = (uint32_t)strtoul(user, NULL, 0);
-    char *body = accounts_action(action, uid);
+    const char *aid = MHD_lookup_connection_value(conn,
+                          MHD_GET_ARGUMENT_KIND, "accountId");
+    uint64_t custom_id = 0;
+    if(aid && *aid)
+      custom_id = (uint64_t)strtoull(aid, NULL, 0);
+    char *body = accounts_action(action, uid, custom_id);
     if(!body) return MHD_NO;
     return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
   }
@@ -213,6 +220,17 @@ websrv_listen(unsigned short port) {
   }
 
   fprintf(stderr, "PS5 Account Tools: serving HTTP on port %u\n", port);
+
+  /* Open the PS5 system browser to the UI on first launch. */
+  {
+    static int launched = 0;
+    if(!launched) {
+      char url[64];
+      snprintf(url, sizeof(url), "http://127.0.0.1:%u", port);
+      sceSystemServiceLaunchWebBrowser(url, 0);
+      launched = 1;
+    }
+  }
 
   /* MHD serves on its own polling thread; idle here until an /api/exit
      request flags a stop, then tear the daemon down cleanly. */

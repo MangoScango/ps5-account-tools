@@ -93,7 +93,7 @@ function idBox(label, val){
 function acctCard(a){
   const acts = [];
   if(!a.activated){
-    acts.push(`<button class="action" onclick="acctAction(${a.userId},'activate')">Activate</button>`);
+    acts.push(`<button class="action" onclick="acctActivate(${a.userId})">Activate</button>`);
   } else {
     if(a.signedIn)
       acts.push(`<button class="action warn" onclick="acctAction(${a.userId},'signout')">Sign out</button>`);
@@ -108,7 +108,11 @@ function acctCard(a){
          ${idBox('Chiaki (base64)', a.accountIdB64)}
          ${idBox('pxplay (decimal)', a.accountIdDec)}
        </div>`
-    : `<p class="hint">Not activated${a.slot?'':' · no registry slot'}${a.derivedId?` · will become <span style="font-family:ui-monospace,monospace">${a.derivedId}</span>`:''}</p>`;
+    : `<div style="margin:10px 0 4px">
+         <label style="display:block;margin-bottom:4px">Custom Account ID <span class="hint">(optional — hex, decimal, or leave blank to auto-generate)</span></label>
+         <input type="text" id="aid-${a.userId}" placeholder="0x... or decimal" style="width:100%;max-width:340px">
+       </div>
+       <p class="hint">Not activated${a.slot?'':' · no registry slot'}${a.derivedId?` · auto-generated: <span style="font-family:ui-monospace,monospace">${a.derivedId}</span>`:''}</p>`;
 
   return `<div class="acct">
     <div class="top">
@@ -135,6 +139,17 @@ async function loadAccounts(){
 async function acctAction(uid, action){
   const m = $('#msg-'+uid); if(m) m.textContent = 'working…';
   const r = await jget('/api/accounts/'+action+'?user='+uid);
+  const msg = (r.json && r.json.message) || r.text || '';
+  await loadAccounts();
+  const m2 = $('#msg-'+uid); if(m2) m2.textContent = msg;
+}
+async function acctActivate(uid){
+  const inp = $(`#aid-${uid}`);
+  const val = inp ? inp.value.trim() : '';
+  const m = $('#msg-'+uid); if(m) m.textContent = 'working…';
+  let url = '/api/accounts/activate?user='+uid;
+  if(val) url += '&accountId=' + encodeURIComponent(val);
+  const r = await jget(url);
   const msg = (r.json && r.json.message) || r.text || '';
   await loadAccounts();
   const m2 = $('#msg-'+uid); if(m2) m2.textContent = msg;

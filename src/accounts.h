@@ -13,5 +13,7 @@
 char *accounts_list_json(void);
 
 /* action = "activate" | "deactivate" | "signin" | "signout".
+   custom_id: for "activate", use this account ID instead of auto-generating
+              (pass 0 to auto-generate from username).
    Returns {"ok":bool,"message":"...","account":{...}}. Caller frees. */
-char *accounts_action(const char *action, uint32_t user_id);
+char *accounts_action(const char *action, uint32_t user_id, uint64_t custom_id);

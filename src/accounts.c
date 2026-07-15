@@ -37,8 +37,8 @@ base64_8(const uint8_t *in, char *out) {
     uint32_t v = (o0 << 16) | (o1 << 8) | o2;
     out[j++] = b64tab[(v >> 18) & 63];
     out[j++] = b64tab[(v >> 12) & 63];
-    out[j++] = (i > 9) ? '=' : b64tab[(v >> 6) & 63];
-    out[j++] = (i > 8) ? '=' : b64tab[(v) & 63];
+    out[j++] = (i >= 9) ? '=' : b64tab[(v >> 6) & 63];
+    out[j++] = (i >= 8) ? '=' : b64tab[(v) & 63];
   }
   out[j] = '\0';
 }
@@ -140,7 +140,7 @@ accounts_list_json(void) {
 }
 
 char *
-accounts_action(const char *action, uint32_t user_id) {
+accounts_action(const char *action, uint32_t user_id, uint64_t custom_id) {
   char name[24] = {0};
   sceUserServiceGetUserName((int32_t)user_id, name, sizeof(name));
 
@@ -152,7 +152,7 @@ accounts_action(const char *action, uint32_t user_id) {
     int slot = slot_for_name(name);
     if(slot <= 0) {
       snprintf(message, sizeof(message), "no registry slot for this user");
-    } else if(offact_activate(slot, 0) == 0) {
+    } else if(offact_activate(slot, custom_id) == 0) {
       ok = 1;
       snprintf(message, sizeof(message),
                "activated %s — you can sign in now", name);
