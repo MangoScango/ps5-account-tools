@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "accounts.h"
+#include "content.h"
 #include "npsignin.h"
 #include "offact.h"
 
@@ -140,13 +141,30 @@ accounts_list_json(void) {
 }
 
 char *
-accounts_action(const char *action, uint32_t user_id, uint64_t custom_id) {
+accounts_action(const char *action, uint32_t user_id, uint64_t custom_id,
+                int confirm) {
   char name[24] = {0};
   sceUserServiceGetUserName((int32_t)user_id, name, sizeof(name));
 
   int ok = 0;
   char message[192] = "";
   npsignin_result_t st;
+
+  /* Deactivating an account with saves or licenses tied to it can break game
+     launches. Make the caller explicitly confirm before clearing the ID. */
+  if(!strcmp(action, "deactivate") && !confirm &&
+     content_user_has_content(user_id)) {
+    char *content = content_user_json(user_id);
+    size_t cap = 512 + (content ? strlen(content) : 2);
+    char *buf = malloc(cap);
+    if(!buf) { if(content) free(content); return NULL; }
+    snprintf(buf, cap,
+      "{\"ok\":false,\"needsConfirm\":true,"
+      "\"message\":\"active content is tied to this account ID — confirm deactivation\","
+      "\"content\":%s}", content ? content : "{}");
+    if(content) free(content);
+    return buf;
+  }
 
   if(!strcmp(action, "activate")) {
     int slot = slot_for_name(name);

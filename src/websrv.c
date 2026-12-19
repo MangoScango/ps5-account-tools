@@ -21,6 +21,7 @@
 
 #include "accounts.h"
 #include "avatar.h"
+#include "content.h"
 #include "websrv.h"
 
 int sceSystemServiceLaunchWebBrowser(const char *uri, void *param);
@@ -109,7 +110,37 @@ accounts_endpoint(struct MHD_Connection *conn, const char *url) {
     return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
   }
 
-  /* /api/accounts/<action>?user=<id>[&accountId=<hex>] */
+  if(!strcmp(url, "/api/accounts/content") ||
+     !strcmp(url, "/api/accounts/candidates")) {
+    const char *user = MHD_lookup_connection_value(conn,
+                          MHD_GET_ARGUMENT_KIND, "user");
+    if(!user || !*user) {
+      static const char e[] = "{\"ok\":false,\"message\":\"missing user\"}";
+      return serve_json_text(conn, MHD_HTTP_BAD_REQUEST, e, sizeof(e)-1, 0);
+    }
+    uint32_t uid = (uint32_t)strtoul(user, NULL, 0);
+    if(!strcmp(url, "/api/accounts/content")) {
+      char *content = content_user_json(uid);
+      if(!content) return MHD_NO;
+      size_t cap = strlen(content) + 32;
+      char *body = malloc(cap);
+      if(!body) { free(content); return MHD_NO; }
+      snprintf(body, cap, "{\"ok\":true,\"content\":%s}", content);
+      free(content);
+      return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
+    }
+    char *found = content_candidates_json(uid);
+    if(!found) return MHD_NO;
+    /* content_candidates_json returns {"candidates":[...]}; splice ok:true. */
+    size_t cap = strlen(found) + 32;
+    char *body = malloc(cap);
+    if(!body) { free(found); return MHD_NO; }
+    snprintf(body, cap, "{\"ok\":true,%s", found[0] == '{' ? found + 1 : "}");
+    free(found);
+    return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
+  }
+
+  /* /api/accounts/<action>?user=<id>[&accountId=<hex>][&confirm=1] */
   if(!strncmp(url, "/api/accounts/", 14)) {
     const char *action = url + 14;
     const char *user = MHD_lookup_connection_value(conn,
@@ -124,7 +155,10 @@ accounts_endpoint(struct MHD_Connection *conn, const char *url) {
     uint64_t custom_id = 0;
     if(aid && *aid)
       custom_id = (uint64_t)strtoull(aid, NULL, 0);
-    char *body = accounts_action(action, uid, custom_id);
+    const char *confirm = MHD_lookup_connection_value(conn,
+                          MHD_GET_ARGUMENT_KIND, "confirm");
+    char *body = accounts_action(action, uid, custom_id,
+                                 confirm && !strcmp(confirm, "1"));
     if(!body) return MHD_NO;
     return serve_json_text(conn, MHD_HTTP_OK, body, strlen(body), 1);
   }

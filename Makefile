@@ -26,6 +26,7 @@ SRCS := src/main.c
 SRCS += src/websrv.c
 SRCS += src/sys_lite.c
 SRCS += src/accounts.c
+SRCS += src/content.c
 SRCS += src/npsignin.c
 SRCS += src/offact.c
 SRCS += src/avatar.c
@@ -44,7 +45,7 @@ CFLAGS += -I $(HOMEBREW)/include
 
 # -lkernel_sys provides the kernel_* escalation API used in sys_lite.c.
 LDADD  := -lkernel_sys -lSceUserService -lSceSystemService -lSceRegMgr
-LDADD  += -L $(HOMEBREW)/lib -lmicrohttpd -lpthread
+LDADD  += -L $(HOMEBREW)/lib -lmicrohttpd -lsqlite3 -lpthread
 
 # Only the UI is embedded (.incbin in websrv.c), resolved relative to this dir.
 EMBEDS := assets/index.html
